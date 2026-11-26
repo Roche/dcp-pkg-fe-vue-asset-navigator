@@ -61,4 +61,32 @@ describe('SensorSelector', () => {
         expect(disabledByLabel['Value based sensor']).toBe(true);
         expect(disabledByLabel['Enabled sensor']).toBe(false);
     });
+
+    it('maps each stored webId to its own option when several sensors are selected', () => {
+        const wrapper = shallowMount(SensorSelector, {
+            props: {
+                isLoading: false,
+                multiple: true,
+                options: [
+                    { label: 'A', description: '', value: 'sensor/a/data', webId: 'sensor/a' },
+                    { label: 'B', description: '', value: 'sensor/b/data', webId: 'sensor/b' },
+                    { label: 'C', description: '', value: 'sensor/c' }
+                ],
+                disabledIds: [],
+                hideDisabledIds: false
+            },
+            global: {
+                provide: {
+                    t: (key: string) => key,
+                    selectedSensorValues: ref(['sensor/b', 'sensor/c'])
+                },
+                stubs: {
+                    VAutocomplete: { name: 'VAutocomplete', props: ['items', 'modelValue'], template: '<div />' },
+                    SensorSelectorItem: true
+                }
+            }
+        });
+
+        expect(wrapper.getComponent({ name: 'VAutocomplete' }).props('modelValue')).toEqual(['sensor/b/data', 'sensor/c']);
+    });
 });

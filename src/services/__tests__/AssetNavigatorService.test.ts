@@ -193,4 +193,18 @@ describe('AssetNavigatorService', () => {
             expect((result.options[0] as any).webId).toBe('sensor/air-flow');
         });
     });
+
+    describe('fetchHierarchy - cancellation', () => {
+        it('passes an AbortSignal to axios when given, and calls axios unchanged otherwise', async () => {
+            const get = vi.fn().mockResolvedValue({ data: { Data: [] } });
+            const service = new AssetNavigatorService({ get } as unknown as AxiosInstance, 1);
+            const controller = new AbortController();
+
+            await service.fetchHierarchy('asset/area', undefined, controller.signal);
+            await service.fetchHierarchy('asset/area');
+
+            expect(get.mock.calls[0]).toEqual(['/1/asset-hierarchy/hierarchy/next?link=asset%2Farea', { signal: controller.signal }]);
+            expect(get.mock.calls[1]).toEqual(['/1/asset-hierarchy/hierarchy/next?link=asset%2Farea']);
+        });
+    });
 });

@@ -22,7 +22,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, computed, watch, provide, type PropType } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, provide, type PropType } from 'vue';
 import LevelSelector from './LevelSelector/LevelSelector.vue';
 import { AssetNavigatorService } from '@/services/AssetNavigatorService';
 import { AxiosInstance } from 'axios';
@@ -134,7 +134,8 @@ provide('editorFence', props.editorFence);
 const emits = defineEmits<{
     (e: 'change', payload: AssetNavigatorChange): void,
     (e: 'complete', payload: AssetNavigatorChange): void,
-    (e: 'formula-copied'): void
+    (e: 'formula-copied'): void,
+    (e: 'error', error: unknown): void
 }>();
 
 const noneSensorLevels = computed(() => {
@@ -211,6 +212,43 @@ const selectedFormula = ref<unknown>(null);
 const equationResetToken = ref(0);
 const effectiveEquationResetToken = computed(() => props.resetToken + equationResetToken.value);
 
+// Only one hierarchy request is relevant at a time: a newer request (or clearing a level) aborts the
+// previous one, and a response that arrives after it was superseded is ignored. Without this, slow
+// responses were appended as extra levels after the user had already picked something else.
+let activeRequest: AbortController | null = null;
+
+const cancelPendingRequest = () => {
+    activeRequest?.abort();
+    activeRequest = null;
+    isLoading.value = false;
+};
+
+/**
+ * Loads the next hierarchy level. Returns `null` if the request failed or was superseded.
+ * Failures are reported through the `error` event; the loading state is always reset.
+ */
+const loadLevel = async (link?: string): Promise<AssetNavigatorLevel | null> => {
+    activeRequest?.abort();
+    const controller = new AbortController();
+    activeRequest = controller;
+    isLoading.value = true;
+
+    try {
+        const level = await assetNavigatorService.fetchHierarchy(link, undefined, controller.signal);
+        return controller.signal.aborted ? null : level;
+    } catch (error) {
+        if (!controller.signal.aborted) {
+            emits('error', error);
+        }
+        return null;
+    } finally {
+        if (activeRequest === controller) {
+            activeRequest = null;
+            isLoading.value = false;
+        }
+    }
+};
+
 const showSkeleton = computed(() =>
     isLoading.value && assetNavigatorLevels.value.length === 0
 );
@@ -283,6 +321,8 @@ watch(selectedSensorValues, (values) => {
 });
 
 const levelSelected = async (index: number, selection: AssetNavigatorSelection) => {
+    // Any response still pending belongs to an earlier selection.
+    cancelPendingRequest();
     const firstValue = Array.isArray(selection.value) ? (selection.value[0] ?? null) : selection.value;
     assetNavigatorLevels.value[index].value = selection.value
     if (selection.isDevice) {
@@ -304,9 +344,10 @@ const levelSelected = async (index: number, selection: AssetNavigatorSelection) 
         return
     }
 
-    isLoading.value = true;
-    let newData = await assetNavigatorService.fetchHierarchy(firstValue!)
-    isLoading.value = false;
+    const newData = await loadLevel(firstValue);
+    if (!newData) {
+        return
+    }
 
     if (newData.options.length > 0) {
         if (newData.levelType === NavigatorLevelType.Sensor) {
@@ -320,6 +361,7 @@ const levelSelected = async (index: number, selection: AssetNavigatorSelection) 
 }
 
 const onLevelCleared = (index: number) => {
+    cancelPendingRequest();
     assetNavigatorLevels.value[index].value = null;
     assetNavigatorLevels.value.splice(index + 1);
     resetCompletionState();
@@ -357,11 +399,8 @@ const hydrateNextLevelFromState = async () => {
             return;
         }
 
-        isLoading.value = true;
-        const newData = await assetNavigatorService.fetchHierarchy(selectedValue);
-        isLoading.value = false;
-
-        if (newData.options.length === 0) {
+        const newData = await loadLevel(selectedValue);
+        if (!newData || newData.options.length === 0) {
             return;
         }
 
@@ -371,16 +410,18 @@ const hydrateNextLevelFromState = async () => {
 
 onMounted(async () => {
     if (!props.initialState || props.initialState.length === 0) {
-        isLoading.value = true;
         // Precedence: initialState > startLink > root.
-        const initialData = await assetNavigatorService.fetchHierarchy(props.startLink?.trim() || undefined)
-        isLoading.value = false;
-        assetNavigatorLevels.value = [initialData]
+        const initialData = await loadLevel(props.startLink?.trim() || undefined);
+        if (initialData) {
+            assetNavigatorLevels.value = [initialData];
+        }
         return;
     }
 
     await hydrateNextLevelFromState();
 })
+
+onBeforeUnmount(cancelPendingRequest);
 </script>
 
 <style scoped lang="scss">

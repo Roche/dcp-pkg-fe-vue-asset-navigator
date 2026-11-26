@@ -41,7 +41,7 @@ export class AssetNavigatorService {
         this.dataTransformer = dataTransformer;
     }
 
-    async fetchHierarchy(link?: string, siteId?: number): Promise<AssetNavigatorLevel> {
+    async fetchHierarchy(link?: string, siteId?: number, signal?: AbortSignal): Promise<AssetNavigatorLevel> {
         const effectiveSiteId = siteId ?? this.defaultSiteId;
 
         if (!effectiveSiteId) {
@@ -53,7 +53,9 @@ export class AssetNavigatorService {
             requestUrl += `?link=${encodeURIComponent(link)}`;
         }
 
-        const response: AxiosResponse<DcpResponse<DcpHierarchyResponse>> = await this.axios.get(requestUrl);
+        const response: AxiosResponse<DcpResponse<DcpHierarchyResponse>> = signal
+            ? await this.axios.get(requestUrl, { signal })
+            : await this.axios.get(requestUrl);
         return {
             value: null,
             options: response.data.Data.map((el: any) => {

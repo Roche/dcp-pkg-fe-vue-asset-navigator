@@ -91,7 +91,7 @@ const selected = computed<string | string[] | null>({
         // selectedSensorValues contains webIds; convert back to links for v-autocomplete
         const available = selectedSensorValues.value
             .map(webId => {
-                const option = props.options.find(o => (o as any).webId ?? o.value === webId);
+                const option = props.options.find(o => ((o as any).webId ?? o.value) === webId);
                 return option?.value;
             })
             .filter((v): v is string => v !== undefined);

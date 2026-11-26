@@ -1,6 +1,6 @@
 <template>
     <div class="dcp-asset-navigator-equation-editor">
-        <DcpEquationEditor :key="editorInstanceKey" v-model="equation" :variables="variables" :functions="functions"
+        <DcpEquationEditor v-model="equation" :variables="variables" :functions="functions"
             :operators="operators" :ignore-description="ignoreDescription" :translation="translation" :fence="fence"
             @copy="emit('copy')" @errors="handleError" class="dcp-asset-navigator-equation-editor-instance" />
 
@@ -62,7 +62,6 @@ const emit = defineEmits(['cancel', 'apply', 'copy', 'errors']);
 
 const equation = ref();
 const hasEquationErrors = ref(false);
-const editorInstanceKey = ref(0);
 
 const variables = computed<Variable[]>(() => {
     return props.options.map((o: any) => {
@@ -83,10 +82,11 @@ const handleError = (errors: any) => {
     emit('errors', errors);
 };
 
+// vue-equation-editor >= 0.2.3 applies v-model changes from the parent, so clearing the model resets
+// the editor (no remount via :key needed any more).
 watch(() => props.resetToken, () => {
     equation.value = undefined;
     hasEquationErrors.value = false;
-    editorInstanceKey.value += 1;
 });
 </script>
 
